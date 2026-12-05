@@ -73,9 +73,12 @@ def _load_artifacts() -> Dict[str, Any]:
             raise FileNotFoundError("metrics.json belum tersedia")
         return _read_all()
     except Exception:
+        import gc
         import train  # noqa: E402
 
-        train.main()
+        # Gunakan n_jobs=1 agar aman di container memori terbatas (mis. Streamlit Cloud)
+        train.main(n_jobs=1)
+        gc.collect()
         return _read_all()
 
 
@@ -86,6 +89,10 @@ def reload_artifacts() -> None:
 
 def get_model_metrics() -> Dict[str, Any]:
     """Mengembalikan metrik lengkap seluruh model dari metrics.json."""
+    metrics_path = MODELS_DIR / "metrics.json"
+    if metrics_path.exists():
+        with open(metrics_path, encoding="utf-8") as f:
+            return json.load(f)
     return _load_artifacts()["metrics"]
 
 

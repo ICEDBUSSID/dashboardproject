@@ -50,6 +50,7 @@ def compare_imbalance_strategies(
     y_train,
     cv: StratifiedKFold,
     pos_weight: float,
+    n_jobs: int = -1,
 ) -> Dict[str, Any]:
     """
     Membandingkan strategi penanganan kelas imbalanced HANYA di data train
@@ -164,7 +165,7 @@ def compare_imbalance_strategies(
 
     results = []
     for name, pipe in experiments:
-        cv_res = cross_validate(pipe, X_train, y_train, cv=cv, scoring=scoring, n_jobs=-1)
+        cv_res = cross_validate(pipe, X_train, y_train, cv=cv, scoring=scoring, n_jobs=n_jobs)
         results.append(
             {
                 "strategy": name,
@@ -211,7 +212,7 @@ def calibrate_best_pipeline(
     )
 
 
-def main() -> None:
+def main(n_jobs: int = -1) -> None:
     start_time = time.time()
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -238,7 +239,7 @@ def main() -> None:
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
 
     print("\n=== [2/6] Membandingkan strategi imbalance pada data train (5-Fold CV) ===")
-    imbalance_comparison = compare_imbalance_strategies(X_train, y_train, cv, pos_weight)
+    imbalance_comparison = compare_imbalance_strategies(X_train, y_train, cv, pos_weight, n_jobs=n_jobs)
     for row in imbalance_comparison["results"]:
         print(
             f"  - {row['strategy']:<38} | ROC-AUC={row['cv_roc_auc']:.4f} "
@@ -269,7 +270,7 @@ def main() -> None:
         param_grid=knn_param_grid,
         cv=cv,
         scoring="roc_auc",
-        n_jobs=-1,
+        n_jobs=n_jobs,
         refit=True,
     )
     knn_search.fit(X_train, y_train)
@@ -283,7 +284,7 @@ def main() -> None:
     rf_pipe = Pipeline(
         [
             ("prep", build_preprocessor()),
-            ("clf", RandomForestClassifier(random_state=42, n_jobs=-1)),
+            ("clf", RandomForestClassifier(random_state=42, n_jobs=n_jobs)),
         ]
     )
     rf_param_dist = {
@@ -299,7 +300,7 @@ def main() -> None:
         cv=cv,
         scoring="roc_auc",
         random_state=42,
-        n_jobs=-1,
+        n_jobs=n_jobs,
         refit=True,
     )
     rf_search.fit(X_train, y_train)
@@ -315,7 +316,7 @@ def main() -> None:
                 XGBClassifier(
                     eval_metric="logloss",
                     random_state=42,
-                    n_jobs=-1,
+                    n_jobs=n_jobs,
                 ),
             ),
         ]
@@ -335,7 +336,7 @@ def main() -> None:
         cv=cv,
         scoring="roc_auc",
         random_state=42,
-        n_jobs=-1,
+        n_jobs=n_jobs,
         refit=True,
     )
     xgb_search.fit(X_train, y_train)

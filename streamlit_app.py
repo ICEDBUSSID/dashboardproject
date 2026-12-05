@@ -10,6 +10,7 @@ Menjalankan aplikasi:
 import asyncio
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -93,6 +94,38 @@ st.set_page_config(
     page_icon="🩺",
     layout="wide",
     initial_sidebar_state="expanded",
+)
+
+# Tema & styling agar selaras dengan identitas visual StrokeSight (aksen teal, kartu rounded)
+st.markdown(
+    """
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+      html, body, [class*="css"] {
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      }
+      div[data-testid="stMetric"] {
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 1rem;
+        padding: 1rem 1.1rem;
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .stButton > button[kind="primary"] {
+        background-color: #0d9488;
+        border-color: #0d9488;
+        border-radius: 0.75rem;
+        font-weight: 600;
+      }
+      .stButton > button[kind="primary"]:hover {
+        background-color: #0f766e;
+        border-color: #0f766e;
+      }
+      .stButton > button {
+        border-radius: 0.75rem;
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 
@@ -512,7 +545,13 @@ def render_predict() -> None:
         )
 
         if st.button("Hitung Risiko", type="primary", use_container_width=True):
-            st.session_state.last_prediction = predict_stroke_risk(fd, model_choice=model_choice)
+            try:
+                with st.spinner("Menghitung estimasi risiko & faktor SHAP..."):
+                    st.session_state.last_prediction = predict_stroke_risk(
+                        fd, model_choice=model_choice
+                    )
+            except Exception as exc:
+                st.error(f"Gagal menghitung prediksi: {exc}")
 
         with st.expander("Panduan Pengisian & Ringkasan Kriteria"):
             for k, info in FIELD_INFO.items():
@@ -579,6 +618,16 @@ def render_predict() -> None:
                 )
 
 
+def _run_async_safe(coro):
+    """Menjalankan coroutine dengan aman meski event loop Tornado Streamlit sedang aktif."""
+    try:
+        asyncio.get_running_loop()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, coro).result()
+    except RuntimeError:
+        return asyncio.run(coro)
+
+
 def _run_chat_turn(user_message: str) -> tuple[str, list]:
     """Menjalankan satu giliran chat (safety override + LLM tool calling atau fallback)."""
     safety = _detect_safety_override(user_message)
@@ -610,8 +659,10 @@ def _run_chat_turn(user_message: str) -> tuple[str, list]:
     if api_key:
         try:
             if provider == "gemini":
-                return asyncio.run(_call_gemini_with_tools(req, api_key, model_name))
-            return asyncio.run(_call_openai_with_tools(req, api_key, model_name, base_url=base_url))
+                return _run_async_safe(_call_gemini_with_tools(req, api_key, model_name))
+            return _run_async_safe(
+                _call_openai_with_tools(req, api_key, model_name, base_url=base_url)
+            )
         except Exception as exc:
             return f"Terjadi kendala saat menghubungi layanan LLM: {exc}", []
 
