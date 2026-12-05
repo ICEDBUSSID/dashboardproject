@@ -47,26 +47,36 @@ def classify_risk_level(prob: float) -> Literal["Rendah", "Sedang", "Tinggi"]:
 
 @lru_cache(maxsize=1)
 def _load_artifacts() -> Dict[str, Any]:
-    """Memuat seluruh artefak model dan metrik dari direktori /models."""
+    """
+    Memuat seluruh artefak model dan metrik dari direktori /models.
+    Jika model belum ada atau gagal dimuat karena perbedaan versi scikit-learn/Python,
+    otomatis melatih ulang via src/train.py agar tetap kompatibel.
+    """
     metrics_path = MODELS_DIR / "metrics.json"
-    if not metrics_path.exists():
-        raise FileNotFoundError(
-            "Model belum dilatih. Jalankan `python src/train.py` terlebih dahulu."
-        )
 
-    with open(metrics_path, encoding="utf-8") as f:
-        metrics = json.load(f)
+    def _read_all() -> Dict[str, Any]:
+        with open(metrics_path, encoding="utf-8") as f:
+            metrics = json.load(f)
+        models = {
+            key: joblib.load(MODELS_DIR / f"{key}_model.joblib")
+            for key in ("knn", "rf", "xgb")
+        }
+        shap_bundle = joblib.load(MODELS_DIR / "shap_bundle.joblib")
+        return {
+            "metrics": metrics,
+            "models": models,
+            "shap_bundle": shap_bundle,
+        }
 
-    models = {
-        key: joblib.load(MODELS_DIR / f"{key}_model.joblib")
-        for key in ("knn", "rf", "xgb")
-    }
-    shap_bundle = joblib.load(MODELS_DIR / "shap_bundle.joblib")
-    return {
-        "metrics": metrics,
-        "models": models,
-        "shap_bundle": shap_bundle,
-    }
+    try:
+        if not metrics_path.exists():
+            raise FileNotFoundError("metrics.json belum tersedia")
+        return _read_all()
+    except Exception:
+        import train  # noqa: E402
+
+        train.main()
+        return _read_all()
 
 
 def reload_artifacts() -> None:
