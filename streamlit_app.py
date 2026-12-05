@@ -48,6 +48,22 @@ RESEARCH_TITLE = (
     "K-Nearest Neighbors, Random Forest, dan XGBoost"
 )
 
+NAV_OPTIONS = [
+    "Overview",
+    "Eksplorasi Data",
+    "Performa Model",
+    "Prediksi Risiko",
+    "Tentang",
+]
+
+PAGE_KEY_TO_NAV = {
+    "overview": "Overview",
+    "eda": "Eksplorasi Data",
+    "models": "Performa Model",
+    "predict": "Prediksi Risiko",
+    "about": "Tentang",
+}
+
 SAMPLE_PRESETS = {
     "Dewasa Muda Sehat": {
         "gender": "Female",
@@ -108,7 +124,7 @@ st.markdown(
         border: 1px solid rgba(148, 163, 184, 0.25);
         border-radius: 1rem;
         padding: 1rem 1.1rem;
-        background: rgba(255, 255, 255, 0.03);
+        background: rgba(13, 148, 136, 0.03);
       }
       .stButton > button[kind="primary"] {
         background-color: #0d9488;
@@ -123,6 +139,22 @@ st.markdown(
       .stButton > button {
         border-radius: 0.75rem;
       }
+      .ss-card {
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 1rem;
+        padding: 1.25rem;
+        margin-bottom: 0.75rem;
+      }
+      .ss-badge {
+        display: inline-block;
+        padding: 0.2rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        background: rgba(13, 148, 136, 0.12);
+        color: #0d9488;
+        margin-right: 0.35rem;
+      }
     </style>
     """,
     unsafe_allow_html=True,
@@ -130,13 +162,17 @@ st.markdown(
 
 
 def init_state() -> None:
-    """Menginisialisasi session_state untuk navigasi, form, hasil prediksi, dan chat."""
-    if "page" not in st.session_state:
+    """Menginisialisasi session_state untuk navigasi, form, hasil prediksi, dan chatbot."""
+    if "page" not in st.session_state or st.session_state.page not in NAV_OPTIONS:
         st.session_state.page = "Overview"
     if "form_data" not in st.session_state:
         st.session_state.form_data = dict(DEFAULT_FORM)
+    if "form_version" not in st.session_state:
+        st.session_state.form_version = 0
     if "last_prediction" not in st.session_state:
         st.session_state.last_prediction = None
+    if "chat_open" not in st.session_state:
+        st.session_state.chat_open = False
     if "chat_history" not in st.session_state:
         st.session_state.chat_history = []
     if "pending_chat_prompt" not in st.session_state:
@@ -174,17 +210,22 @@ def bmi_status(val: float) -> tuple[str, str]:
 def render_overview() -> None:
     st.markdown(
         """
-        <div style="padding:1.5rem;border-radius:1rem;border:1px solid rgba(13,148,136,0.25);background:linear-gradient(135deg, rgba(13,148,136,0.08), transparent);">
-            <span style="font-size:0.78rem;font-weight:600;color:#0d9488;">KNN · Random Forest · XGBoost · Dataset: 5.110 pasien</span>
-            <h1 style="margin:0.4rem 0 0.2rem 0;font-size:2.4rem;">Stroke<span style="color:#0d9488;">Sight</span></h1>
+        <div style="padding:1.75rem;border-radius:1.25rem;border:1px solid rgba(13,148,136,0.28);background:linear-gradient(135deg, rgba(13,148,136,0.10), transparent);">
+            <span class="ss-badge">KNN · Random Forest · XGBoost</span>
+            <span class="ss-badge">Dataset: 5.110 pasien</span>
+            <h1 style="margin:0.6rem 0 0.2rem 0;font-size:2.5rem;font-weight:800;">Stroke<span style="color:#0d9488;">Sight</span></h1>
             <p style="margin:0;color:#64748b;font-size:1.05rem;">Prediksi Risiko Stroke Berbasis Machine Learning</p>
+            <p style="margin:0.65rem 0 0 0;font-size:0.92rem;max-width:46rem;">
+                Jelajahi pola klinis pasien stroke, bandingkan keandalan tiga model Machine Learning terkalibrasi,
+                dan lakukan simulasi estimasi risiko stroke secara interaktif bersama asisten AI.
+            </p>
         </div>
         """,
         unsafe_allow_html=True,
     )
     st.write("")
     c1, c2, _ = st.columns([1.4, 1.4, 3])
-    if c1.button("Cek Risiko Sekarang", type="primary", use_container_width=True):
+    if c1.button("Cek Risiko Sekarang →", type="primary", use_container_width=True):
         st.session_state.page = "Prediksi Risiko"
         st.rerun()
     if c2.button("Lihat Eksplorasi Data", use_container_width=True):
@@ -200,11 +241,31 @@ def render_overview() -> None:
     k4.metric("Rata-rata Glukosa", f"{summary['avg_glucose']} mg/dL")
     k5.metric("Rata-rata BMI", f"{summary['avg_bmi']} kg/m²")
 
-    st.info(
-        "Dataset bersifat sangat tidak seimbang (~4,87% positif stroke). "
-        "Seluruh preprocessing (imputasi median BMI, StandardScaler, OneHotEncoder) "
-        "dan penanganan imbalance (SMOTE / class_weight / scale_pos_weight) dilakukan setelah split 80/20 stratified."
-    )
+    w1, w2, w3 = st.columns(3)
+    with w1:
+        with st.container(border=True):
+            st.caption("01 · EKSPLORASI DATA")
+            st.markdown("**Pola Faktor Risiko**")
+            st.write("Filter usia, jenis kelamin, hipertensi, dan merokok untuk melihat laju stroke nyata.")
+            if st.button("Buka Eksplorasi Data →", key="ov_eda"):
+                st.session_state.page = "Eksplorasi Data"
+                st.rerun()
+    with w2:
+        with st.container(border=True):
+            st.caption("02 · EVALUASI MODEL")
+            st.markdown("**KNN, Random Forest & XGBoost**")
+            st.write("Bandingkan ROC-AUC, PR-AUC, Recall, F1, kalibrasi, serta interpretasi SHAP.")
+            if st.button("Lihat Performa Model →", key="ov_mod"):
+                st.session_state.page = "Performa Model"
+                st.rerun()
+    with w3:
+        with st.container(border=True):
+            st.caption("03 · PREDIKSI & ASISTEN AI")
+            st.markdown("**Estimasi Risiko & What-If**")
+            st.write("Hitung persentase risiko 0–100% dan tanyakan simulasi ke StrokeSight Assistant.")
+            if st.button("Mulai Prediksi →", key="ov_pred"):
+                st.session_state.page = "Prediksi Risiko"
+                st.rerun()
 
 
 def render_eda() -> None:
@@ -214,8 +275,16 @@ def render_eda() -> None:
     with st.expander("Filter Interaktif Dataset", expanded=True):
         f1, f2, f3, f4 = st.columns(4)
         age_range = f1.slider("Rentang Usia (tahun)", 0, 85, (0, 85))
-        gender_opt = f2.selectbox("Jenis Kelamin", ["all", "Male", "Female"], format_func=lambda x: {"all": "Semua", "Male": "Laki-laki", "Female": "Perempuan"}[x])
-        hyp_opt = f3.selectbox("Hipertensi", ["all", 1, 0], format_func=lambda x: {"all": "Semua", 1: "Hipertensi (Ya)", 0: "Tidak Hipertensi"}[x])
+        gender_opt = f2.selectbox(
+            "Jenis Kelamin",
+            ["all", "Male", "Female"],
+            format_func=lambda x: {"all": "Semua", "Male": "Laki-laki", "Female": "Perempuan"}[x],
+        )
+        hyp_opt = f3.selectbox(
+            "Hipertensi",
+            ["all", 1, 0],
+            format_func=lambda x: {"all": "Semua", 1: "Hipertensi (Ya)", 0: "Tidak Hipertensi"}[x],
+        )
         smoke_opt = f4.selectbox(
             "Status Merokok",
             ["all", "never smoked", "formerly smoked", "smokes", "Unknown"],
@@ -376,10 +445,34 @@ def render_models() -> None:
         fig_pr.update_layout(height=340, xaxis_title="Recall", yaxis_title="Precision")
         st.plotly_chart(fig_pr, use_container_width=True)
 
+    st.subheader("Confusion Matrix Per Model")
+    cm_cols = st.columns(3)
+    for col_cm, k in zip(cm_cols, ("knn", "rf", "xgb")):
+        m = models[k]
+        mat = m["optimal_threshold_metrics"]["confusion_matrix"] if use_opt else m["confusion_matrix"]
+        [[tn, fp], [fn, tp]] = mat
+        with col_cm:
+            with st.container(border=True):
+                st.markdown(f"**{m['name']}** {'🏆' if k == best_key else ''}")
+                r1a, r1b = st.columns(2)
+                r1a.metric("TN", tn)
+                r1b.metric("FP", fp)
+                r2a, r2b = st.columns(2)
+                r2a.metric("FN", fn)
+                r2b.metric("TP", tp)
+
     c3, c4 = st.columns(2)
     with c3:
         st.subheader("Feature Importance & SHAP")
-        imp_src = st.selectbox("Sumber", ["shap", "xgb", "rf"], format_func=lambda x: {"shap": "SHAP Values (XGBoost)", "xgb": "Feature Importance (XGBoost)", "rf": "Feature Importance (Random Forest)"}[x])
+        imp_src = st.selectbox(
+            "Sumber",
+            ["shap", "xgb", "rf"],
+            format_func=lambda x: {
+                "shap": "SHAP Values (XGBoost)",
+                "xgb": "Feature Importance (XGBoost)",
+                "rf": "Feature Importance (Random Forest)",
+            }[x],
+        )
         imp_list = data["shap_xgb"]["aggregated"] if imp_src == "shap" else data["feature_importance"][imp_src]
         imp_df = pd.DataFrame(imp_list).iloc[::-1]
         fig_imp = px.bar(imp_df, x="importance_percent", y="label", orientation="h", color_discrete_sequence=["#0d9488"])
@@ -388,7 +481,11 @@ def render_models() -> None:
 
     with c4:
         st.subheader("Strategi Penanganan Imbalance (5-Fold CV)")
-        st.dataframe(pd.DataFrame(data["imbalance_comparison"]["results"]), use_container_width=True, hide_index=True)
+        imb_rows = data.get("imbalance_comparison", {}).get("results", [])
+        if imb_rows:
+            st.dataframe(pd.DataFrame(imb_rows), use_container_width=True, hide_index=True)
+        else:
+            st.caption("Menggunakan parameter terbaik langsung.")
 
 
 def render_predict() -> None:
@@ -396,17 +493,24 @@ def render_predict() -> None:
     st.caption("Masukkan data medis dan gaya hidup untuk memperkirakan risiko stroke.")
 
     p1, p2, p3, p4 = st.columns([1.3, 1.3, 1.3, 1])
-    for col_btn, preset_name in [(p1, "Dewasa Muda Sehat"), (p2, "Paruh Baya Risiko Sedang"), (p3, "Lansia Risiko Tinggi")]:
+    for col_btn, preset_name in [
+        (p1, "Dewasa Muda Sehat"),
+        (p2, "Paruh Baya Risiko Sedang"),
+        (p3, "Lansia Risiko Tinggi"),
+    ]:
         if col_btn.button(f"Preset: {preset_name}", use_container_width=True):
             st.session_state.form_data = dict(SAMPLE_PRESETS[preset_name])
+            st.session_state.form_version += 1
             st.rerun()
     if p4.button("Reset", use_container_width=True):
         st.session_state.form_data = dict(DEFAULT_FORM)
         st.session_state.last_prediction = None
+        st.session_state.form_version += 1
         st.rerun()
 
     col_form, col_result = st.columns([1.25, 1], gap="large")
     fd = st.session_state.form_data
+    v = st.session_state.form_version
 
     with col_form:
         with st.container(border=True):
@@ -420,6 +524,7 @@ def render_predict() -> None:
                 format_func=lambda x: "Laki-laki" if x == "Male" else "Perempuan",
                 help=f"{FIELD_INFO['gender']['description']} {FIELD_INFO['gender']['criteria']}",
                 horizontal=True,
+                key=f"w_gender_{v}",
             )
             married_opts = ["Yes", "No"]
             fd["ever_married"] = c2.radio(
@@ -429,6 +534,7 @@ def render_predict() -> None:
                 format_func=lambda x: "Pernah/Sedang Menikah" if x == "Yes" else "Belum Pernah Menikah",
                 help=f"{FIELD_INFO['ever_married']['description']} {FIELD_INFO['ever_married']['criteria']}",
                 horizontal=True,
+                key=f"w_married_{v}",
             )
 
             fd["age"] = st.slider(
@@ -437,6 +543,7 @@ def render_predict() -> None:
                 max_value=100,
                 value=int(float(fd.get("age", 35))),
                 help=f"{FIELD_INFO['age']['description']} {FIELD_INFO['age']['criteria']}",
+                key=f"w_age_{v}",
             )
             c3, c4 = st.columns(2)
             res_opts = ["Urban", "Rural"]
@@ -447,6 +554,7 @@ def render_predict() -> None:
                 format_func=lambda x: "Perkotaan" if x == "Urban" else "Pedesaan",
                 help=FIELD_INFO["Residence_type"]["description"],
                 horizontal=True,
+                key=f"w_res_{v}",
             )
             work_opts = ["Private", "Self-employed", "Govt_job", "children", "Never_worked"]
             work_labels = {
@@ -462,6 +570,7 @@ def render_predict() -> None:
                 index=work_opts.index(fd["work_type"]) if fd["work_type"] in work_opts else 0,
                 format_func=lambda x: work_labels[x],
                 help=FIELD_INFO["work_type"]["criteria"],
+                key=f"w_work_{v}",
             )
 
         with st.container(border=True):
@@ -474,6 +583,7 @@ def render_predict() -> None:
                 format_func=lambda x: "Ya (1)" if x == 1 else "Tidak (0)",
                 help=f"{FIELD_INFO['hypertension']['description']} Kriteria: {FIELD_INFO['hypertension']['criteria']}",
                 horizontal=True,
+                key=f"w_hyp_{v}",
             )
             fd["heart_disease"] = m2.radio(
                 "Penyakit Jantung",
@@ -482,6 +592,7 @@ def render_predict() -> None:
                 format_func=lambda x: "Ya (1)" if x == 1 else "Tidak (0)",
                 help=f"{FIELD_INFO['heart_disease']['description']} {FIELD_INFO['heart_disease']['criteria']}",
                 horizontal=True,
+                key=f"w_heart_{v}",
             )
 
             fd["avg_glucose_level"] = st.number_input(
@@ -491,6 +602,7 @@ def render_predict() -> None:
                 value=float(fd.get("avg_glucose_level", 90.0)),
                 step=0.5,
                 help=FIELD_INFO["avg_glucose_level"]["criteria"],
+                key=f"w_gluc_{v}",
             )
             g_label, g_color = glucose_status(fd["avg_glucose_level"])
             st.markdown(f"Status glukosa: :{g_color}[**{g_label}**]")
@@ -502,6 +614,7 @@ def render_predict() -> None:
                 if b3.button("Terapkan BMI", use_container_width=True):
                     calc_bmi = round(berat / ((tinggi / 100.0) ** 2), 1)
                     fd["bmi"] = max(10.0, min(70.0, calc_bmi))
+                    st.session_state.form_version += 1
                     st.rerun()
 
             fd["bmi"] = st.number_input(
@@ -511,6 +624,7 @@ def render_predict() -> None:
                 value=float(fd.get("bmi", 22.0)),
                 step=0.1,
                 help=FIELD_INFO["bmi"]["criteria"],
+                key=f"w_bmi_{v}",
             )
             b_label, b_color = bmi_status(fd["bmi"])
             st.markdown(f"Status BMI: :{b_color}[**{b_label}**]")
@@ -530,6 +644,7 @@ def render_predict() -> None:
                 index=smoke_opts.index(fd["smoking_status"]) if fd["smoking_status"] in smoke_opts else 0,
                 format_func=lambda x: smoke_labels[x],
                 help=f"{FIELD_INFO['smoking_status']['description']} {FIELD_INFO['smoking_status']['criteria']}",
+                key=f"w_smoke_{v}",
             )
 
         best_key = cached_model_metrics().get("best_model", "rf")
@@ -547,15 +662,29 @@ def render_predict() -> None:
         if st.button("Hitung Risiko", type="primary", use_container_width=True):
             try:
                 with st.spinner("Menghitung estimasi risiko & faktor SHAP..."):
+                    payload = {
+                        "gender": fd["gender"],
+                        "age": float(fd["age"]),
+                        "hypertension": int(fd["hypertension"]),
+                        "heart_disease": int(fd["heart_disease"]),
+                        "ever_married": fd["ever_married"],
+                        "work_type": fd["work_type"],
+                        "Residence_type": fd["Residence_type"],
+                        "avg_glucose_level": float(fd["avg_glucose_level"]),
+                        "bmi": float(fd["bmi"]),
+                        "smoking_status": fd["smoking_status"],
+                    }
                     st.session_state.last_prediction = predict_stroke_risk(
-                        fd, model_choice=model_choice
+                        payload, model_choice=model_choice
                     )
             except Exception as exc:
                 st.error(f"Gagal menghitung prediksi: {exc}")
 
         with st.expander("Panduan Pengisian & Ringkasan Kriteria"):
-            for k, info in FIELD_INFO.items():
-                st.markdown(f"**{info['label']}** — {info['description']} *(Kriteria: {info.get('criteria') or info.get('range')})*")
+            for info in FIELD_INFO.values():
+                st.markdown(
+                    f"**{info['label']}** — {info['description']} *(Kriteria: {info.get('criteria') or info.get('range')})*"
+                )
 
     with col_result:
         with st.container(border=True):
@@ -588,7 +717,9 @@ def render_predict() -> None:
                 st.plotly_chart(fig_gauge, use_container_width=True)
 
                 lvl_badge_color = "red" if lvl == "Tinggi" else ("orange" if lvl == "Sedang" else "green")
-                st.markdown(f"**Level Risiko:** :{lvl_badge_color}[**Risiko {lvl}**] · Model: `{pred['model_name']}`")
+                st.markdown(
+                    f"**Level Risiko:** :{lvl_badge_color}[**Risiko {lvl}**] · Model: `{pred['model_name']}`"
+                )
 
                 comp_df = pd.DataFrame(
                     [
@@ -597,7 +728,14 @@ def render_predict() -> None:
                         {"Model": "XGBoost", "Risiko (%)": pred["all_models"]["xgb"]},
                     ]
                 )
-                fig_cmp = px.bar(comp_df, x="Risiko (%)", y="Model", orientation="h", range_x=[0, 100], color_discrete_sequence=["#0d9488"])
+                fig_cmp = px.bar(
+                    comp_df,
+                    x="Risiko (%)",
+                    y="Model",
+                    orientation="h",
+                    range_x=[0, 100],
+                    color_discrete_sequence=["#0d9488"],
+                )
                 fig_cmp.update_layout(height=180, margin=dict(t=10, b=10, l=10, r=10))
                 st.plotly_chart(fig_cmp, use_container_width=True)
 
@@ -606,11 +744,11 @@ def render_predict() -> None:
                     tag = "Meningkatkan" if fac["direction"] == "meningkatkan" else "Menekan"
                     st.markdown(f"- **{fac['label']}** (*{tag} risiko*): {fac['explanation']}")
 
-                if st.button("Tanya Asisten tentang hasil ini", use_container_width=True):
+                if st.button("💬 Tanya Asisten tentang hasil ini", use_container_width=True):
                     st.session_state.pending_chat_prompt = (
                         "Jelaskan hasil prediksi saya saat ini dan faktor apa yang paling berpengaruh."
                     )
-                    st.session_state.page = "StrokeSight Assistant"
+                    st.session_state.chat_open = True
                     st.rerun()
 
                 st.warning(
@@ -669,63 +807,96 @@ def _run_chat_turn(user_message: str) -> tuple[str, list]:
     return _run_fallback_assistant(req)
 
 
-def render_chatbot() -> None:
-    st.title("StrokeSight Assistant")
-    st.caption("Asisten edukasi risiko stroke, simulasi what-if, pengisian formulir otomatis, dan analisis data.")
+def render_chatbot_panel() -> None:
+    """Panel chatbot StrokeSight Assistant yang tampil di semua halaman saat dibuka."""
+    with st.container(border=True):
+        h_left, h_clear, h_close = st.columns([3, 1, 0.9])
+        h_left.markdown("#### 💬 StrokeSight Assistant")
+        if h_clear.button("Hapus", key="chat_clear", use_container_width=True):
+            st.session_state.chat_history = []
+            st.rerun()
+        if h_close.button("Tutup", key="chat_close", use_container_width=True):
+            st.session_state.chat_open = False
+            st.rerun()
 
-    has_key = bool(os.getenv("LLM_API_KEY", "").strip())
-    st.caption(
-        f"Status: **Online** · Mode: **{'AI LLM Aktif' if has_key else 'Mode Fallback FAQ/Aturan (tanpa LLM_API_KEY)'}**"
-    )
-
-    c1, c2, c3, c4, c5 = st.columns([1.2, 1.2, 1, 1, 0.8])
-    chips = [
-        (c1, "Jelaskan hasil prediksi saya"),
-        (c2, "Bagaimana jika saya berhenti merokok?"),
-        (c3, "Berapa persen perokok stroke?"),
-        (c4, "Apa itu SHAP?"),
-    ]
-    clicked_chip = None
-    for col_btn, text in chips:
-        if col_btn.button(text, use_container_width=True):
-            clicked_chip = text
-    if c5.button("Hapus Chat", use_container_width=True):
-        st.session_state.chat_history = []
-        st.rerun()
-
-    for msg in st.session_state.chat_history:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-            for act in msg.get("actions", []):
-                if act["type"] == "show_whatif" and act.get("payload"):
-                    w = act["payload"]
-                    wdf = pd.DataFrame(
-                        [
-                            {"Kondisi": "Sebelum", "Risiko (%)": w["before_risk_percent"]},
-                            {"Kondisi": "Sesudah", "Risiko (%)": w["after_risk_percent"]},
-                        ]
-                    )
-                    st.plotly_chart(px.bar(wdf, x="Kondisi", y="Risiko (%)", color_discrete_sequence=["#0d9488"]), use_container_width=True)
-                elif act["type"] == "fill_form" and act.get("payload", {}).get("patient_data"):
-                    if st.button("Buka Halaman Prediksi Risiko", key=f"nav_{id(act)}"):
-                        st.session_state.page = "Prediksi Risiko"
-                        st.rerun()
-
-    user_prompt = st.chat_input("Tanya hasil prediksi, simulasi what-if, atau ketik data pasien...")
-    active_prompt = st.session_state.pending_chat_prompt or clicked_chip or user_prompt
-    if st.session_state.pending_chat_prompt:
-        st.session_state.pending_chat_prompt = ""
-
-    if active_prompt:
-        st.session_state.chat_history.append({"role": "user", "content": active_prompt})
-        reply, actions = _run_chat_turn(active_prompt)
-        for act in actions:
-            if act["type"] == "fill_form" and act.get("payload", {}).get("patient_data"):
-                st.session_state.form_data.update(act["payload"]["patient_data"])
-        st.session_state.chat_history.append(
-            {"role": "assistant", "content": reply, "actions": actions}
+        has_key = bool(os.getenv("LLM_API_KEY", "").strip())
+        st.caption(
+            f"Status: **Online** · {'AI LLM Aktif' if has_key else 'Mode FAQ/Aturan'}"
         )
-        st.rerun()
+
+        # Chip saran kontekstual
+        chip_cols = st.columns(2)
+        chips = [
+            "Jelaskan hasil prediksi saya",
+            "Bagaimana jika saya berhenti merokok?",
+            "Berapa persen perokok stroke?",
+            "Apa itu SHAP?",
+        ]
+        clicked_chip = None
+        for idx, text in enumerate(chips):
+            if chip_cols[idx % 2].button(text, key=f"chip_{idx}", use_container_width=True):
+                clicked_chip = text
+
+        chat_box = st.container(height=380)
+        with chat_box:
+            if not st.session_state.chat_history:
+                with st.chat_message("assistant"):
+                    st.markdown(
+                        "Halo! Saya **StrokeSight Assistant**. Tanya saya tentang hasil prediksi, "
+                        "simulasi *what-if*, pengisian formulir otomatis, atau data & model."
+                    )
+            for m_idx, msg in enumerate(st.session_state.chat_history):
+                with st.chat_message(msg["role"]):
+                    st.markdown(msg["content"])
+                    for a_idx, act in enumerate(msg.get("actions", [])):
+                        if act["type"] == "show_whatif" and act.get("payload"):
+                            w = act["payload"]
+                            wdf = pd.DataFrame(
+                                [
+                                    {"Kondisi": "Sebelum", "Risiko (%)": w["before_risk_percent"]},
+                                    {"Kondisi": "Sesudah", "Risiko (%)": w["after_risk_percent"]},
+                                ]
+                            )
+                            st.plotly_chart(
+                                px.bar(wdf, x="Kondisi", y="Risiko (%)", color_discrete_sequence=["#0d9488"]),
+                                use_container_width=True,
+                                key=f"wi_chart_{m_idx}_{a_idx}",
+                            )
+                        elif act["type"] == "fill_form" and act.get("payload", {}).get("patient_data"):
+                            if st.button("Buka Formulir & Hitung Risiko", key=f"nav_fill_{m_idx}_{a_idx}"):
+                                st.session_state.page = "Prediksi Risiko"
+                                st.rerun()
+
+        with st.form("chat_panel_form", clear_on_submit=True):
+            in_col, send_col = st.columns([4, 1.2])
+            user_text = in_col.text_input(
+                "Pesan",
+                placeholder="Tanya hasil, what-if, atau isi formulir...",
+                label_visibility="collapsed",
+            )
+            submitted = send_col.form_submit_button("Kirim", type="primary", use_container_width=True)
+
+        active_prompt = st.session_state.pending_chat_prompt or clicked_chip or (user_text if submitted else "")
+        if st.session_state.pending_chat_prompt:
+            st.session_state.pending_chat_prompt = ""
+
+        if active_prompt and active_prompt.strip():
+            st.session_state.chat_history.append({"role": "user", "content": active_prompt.strip()})
+            reply, actions = _run_chat_turn(active_prompt.strip())
+            for act in actions:
+                if act["type"] == "fill_form" and act.get("payload", {}).get("patient_data"):
+                    st.session_state.form_data.update(act["payload"]["patient_data"])
+                    st.session_state.form_version += 1
+                elif act["type"] == "navigate" and act.get("payload", {}).get("page"):
+                    target = PAGE_KEY_TO_NAV.get(act["payload"]["page"])
+                    if target:
+                        st.session_state.page = target
+            st.session_state.chat_history.append(
+                {"role": "assistant", "content": reply, "actions": actions}
+            )
+            st.rerun()
+
+        st.caption("Asisten AI bukan pengganti tenaga medis.")
 
 
 def render_about() -> None:
@@ -751,18 +922,10 @@ def main() -> None:
     with st.sidebar:
         st.markdown("## 🩺 Stroke**Sight**")
         st.caption("Prediksi Risiko Stroke Berbasis Machine Learning")
-        nav_options = [
-            "Overview",
-            "Eksplorasi Data",
-            "Performa Model",
-            "Prediksi Risiko",
-            "StrokeSight Assistant",
-            "Tentang",
-        ]
         selected = st.radio(
             "Navigasi",
-            nav_options,
-            index=nav_options.index(st.session_state.page),
+            NAV_OPTIONS,
+            index=NAV_OPTIONS.index(st.session_state.page),
             label_visibility="collapsed",
         )
         if selected != st.session_state.page:
@@ -770,21 +933,46 @@ def main() -> None:
             st.rerun()
 
         st.divider()
+        btn_label = "Tutup StrokeSight Assistant" if st.session_state.chat_open else "💬 Buka StrokeSight Assistant"
+        if st.button(btn_label, use_container_width=True, type="primary" if not st.session_state.chat_open else "secondary"):
+            st.session_state.chat_open = not st.session_state.chat_open
+            st.rerun()
+
+        st.divider()
         st.caption("StrokeSight · KNN, Random Forest & XGBoost\n\n**Bukan alat diagnosis medis.**")
 
-    page = st.session_state.page
-    if page == "Overview":
-        render_overview()
-    elif page == "Eksplorasi Data":
-        render_eda()
-    elif page == "Performa Model":
-        render_models()
-    elif page == "Prediksi Risiko":
-        render_predict()
-    elif page == "StrokeSight Assistant":
-        render_chatbot()
+    # Baris Header Atas: Tombol Chatbot di kanan atas di SEMUA halaman
+    _, top_chat_col = st.columns([4.2, 1.3])
+    if top_chat_col.button(
+        "💬 Tutup Asisten" if st.session_state.chat_open else "💬 StrokeSight Assistant",
+        key="top_chat_toggle",
+        use_container_width=True,
+    ):
+        st.session_state.chat_open = not st.session_state.chat_open
+        st.rerun()
+
+    if st.session_state.chat_open:
+        main_col, chat_col = st.columns([1.85, 1], gap="large")
     else:
-        render_about()
+        main_col = st.container()
+        chat_col = None
+
+    with main_col:
+        page = st.session_state.page
+        if page == "Overview":
+            render_overview()
+        elif page == "Eksplorasi Data":
+            render_eda()
+        elif page == "Performa Model":
+            render_models()
+        elif page == "Prediksi Risiko":
+            render_predict()
+        else:
+            render_about()
+
+    if chat_col is not None:
+        with chat_col:
+            render_chatbot_panel()
 
 
 if __name__ == "__main__":

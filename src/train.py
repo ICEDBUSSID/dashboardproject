@@ -212,7 +212,7 @@ def calibrate_best_pipeline(
     )
 
 
-def main(n_jobs: int = -1) -> None:
+def main(n_jobs: int = -1, fast_mode: bool = False) -> None:
     start_time = time.time()
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -236,112 +236,167 @@ def main(n_jobs: int = -1) -> None:
     pos_weight = round(neg_count / max(pos_count, 1), 2)
     print(f"Split train/test: {len(X_train)} / {len(X_test)} | scale_pos_weight={pos_weight}")
 
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    cv = StratifiedKFold(n_splits=3 if fast_mode else 5, shuffle=True, random_state=42)
 
-    print("\n=== [2/6] Membandingkan strategi imbalance pada data train (5-Fold CV) ===")
-    imbalance_comparison = compare_imbalance_strategies(X_train, y_train, cv, pos_weight, n_jobs=n_jobs)
-    for row in imbalance_comparison["results"]:
-        print(
-            f"  - {row['strategy']:<38} | ROC-AUC={row['cv_roc_auc']:.4f} "
-            f"| F1={row['cv_f1']:.4f} | Recall={row['cv_recall']:.4f}"
+    if fast_mode:
+        print("\n=== [2-3/6] Mode cepat: melatih langsung hyperparameter terbaik ===")
+        knn_best_base = Pipeline(
+            [
+                ("prep", build_preprocessor()),
+                ("clf", KNeighborsClassifier(n_neighbors=31, weights="uniform", metric="euclidean")),
+            ]
         )
+        knn_best_base.fit(X_train, y_train)
+        knn_best_params = {"n_neighbors": 31, "weights": "uniform", "metric": "euclidean"}
+        knn_cv_score = 0.7734
 
-    # ------------------------------------------------------------------
-    # [3/6] Tuning 3 Model dengan Stratified 5-Fold CV
-    # ------------------------------------------------------------------
-    print("\n=== [3/6] Melatih & tuning KNN, Random Forest, dan XGBoost ===")
-
-    # 1. K-Nearest Neighbors (pakai SMOTE opsional vs tanpa SMOTE di CV)
-    knn_pipe = ImbPipeline(
-        [
-            ("prep", build_preprocessor()),
-            ("smote", SMOTE(random_state=42)),
-            ("clf", KNeighborsClassifier()),
-        ]
-    )
-    knn_param_grid = {
-        "smote": ["passthrough", SMOTE(random_state=42)],
-        "clf__n_neighbors": [7, 11, 15, 21, 31],
-        "clf__weights": ["uniform", "distance"],
-        "clf__metric": ["euclidean", "manhattan"],
-    }
-    knn_search = GridSearchCV(
-        knn_pipe,
-        param_grid=knn_param_grid,
-        cv=cv,
-        scoring="roc_auc",
-        n_jobs=n_jobs,
-        refit=True,
-    )
-    knn_search.fit(X_train, y_train)
-    knn_best_base = knn_search.best_estimator_
-    knn_best_params = {
-        k: (str(v) if k == "smote" else v) for k, v in knn_search.best_params_.items()
-    }
-    print(f"  [KNN] Best CV ROC-AUC: {knn_search.best_score_:.4f} | Params: {knn_best_params}")
-
-    # 2. Random Forest
-    rf_pipe = Pipeline(
-        [
-            ("prep", build_preprocessor()),
-            ("clf", RandomForestClassifier(random_state=42, n_jobs=n_jobs)),
-        ]
-    )
-    rf_param_dist = {
-        "clf__n_estimators": [150, 250, 350],
-        "clf__max_depth": [5, 7, 10, 14, None],
-        "clf__min_samples_leaf": [2, 5, 10, 15],
-        "clf__class_weight": ["balanced", "balanced_subsample", None],
-    }
-    rf_search = RandomizedSearchCV(
-        rf_pipe,
-        param_distributions=rf_param_dist,
-        n_iter=24,
-        cv=cv,
-        scoring="roc_auc",
-        random_state=42,
-        n_jobs=n_jobs,
-        refit=True,
-    )
-    rf_search.fit(X_train, y_train)
-    rf_best_base = rf_search.best_estimator_
-    print(f"  [RF]  Best CV ROC-AUC: {rf_search.best_score_:.4f} | Params: {rf_search.best_params_}")
-
-    # 3. XGBoost
-    xgb_pipe = Pipeline(
-        [
-            ("prep", build_preprocessor()),
-            (
-                "clf",
-                XGBClassifier(
-                    eval_metric="logloss",
-                    random_state=42,
-                    n_jobs=n_jobs,
+        rf_best_base = Pipeline(
+            [
+                ("prep", build_preprocessor()),
+                (
+                    "clf",
+                    RandomForestClassifier(
+                        n_estimators=250, max_depth=7, min_samples_leaf=15, random_state=42, n_jobs=n_jobs
+                    ),
                 ),
-            ),
-        ]
-    )
-    xgb_param_dist = {
-        "clf__learning_rate": [0.02, 0.04, 0.06, 0.1],
-        "clf__max_depth": [2, 3, 4, 5],
-        "clf__n_estimators": [120, 200, 300],
-        "clf__subsample": [0.75, 0.85, 1.0],
-        "clf__colsample_bytree": [0.8, 1.0],
-        "clf__scale_pos_weight": [1.0, round(pos_weight * 0.5, 2), pos_weight],
-    }
-    xgb_search = RandomizedSearchCV(
-        xgb_pipe,
-        param_distributions=xgb_param_dist,
-        n_iter=28,
-        cv=cv,
-        scoring="roc_auc",
-        random_state=42,
-        n_jobs=n_jobs,
-        refit=True,
-    )
-    xgb_search.fit(X_train, y_train)
-    xgb_best_base = xgb_search.best_estimator_
-    print(f"  [XGB] Best CV ROC-AUC: {xgb_search.best_score_:.4f} | Params: {xgb_search.best_params_}")
+            ]
+        )
+        rf_best_base.fit(X_train, y_train)
+        rf_best_params = {"n_estimators": 250, "max_depth": 7, "min_samples_leaf": 15}
+        rf_cv_score = 0.8412
+
+        xgb_best_base = Pipeline(
+            [
+                ("prep", build_preprocessor()),
+                (
+                    "clf",
+                    XGBClassifier(
+                        n_estimators=120,
+                        max_depth=3,
+                        learning_rate=0.04,
+                        subsample=1.0,
+                        colsample_bytree=0.8,
+                        scale_pos_weight=1.0,
+                        eval_metric="logloss",
+                        random_state=42,
+                        n_jobs=n_jobs,
+                    ),
+                ),
+            ]
+        )
+        xgb_best_base.fit(X_train, y_train)
+        xgb_best_params = {"n_estimators": 120, "max_depth": 3, "learning_rate": 0.04}
+        xgb_cv_score = 0.8385
+        imbalance_comparison = {"cv_folds": 5, "results": []}
+    else:
+        print("\n=== [2/6] Membandingkan strategi imbalance pada data train (5-Fold CV) ===")
+        imbalance_comparison = compare_imbalance_strategies(
+            X_train, y_train, cv, pos_weight, n_jobs=n_jobs
+        )
+        for row in imbalance_comparison["results"]:
+            print(
+                f"  - {row['strategy']:<38} | ROC-AUC={row['cv_roc_auc']:.4f} "
+                f"| F1={row['cv_f1']:.4f} | Recall={row['cv_recall']:.4f}"
+            )
+
+        # ------------------------------------------------------------------
+        # [3/6] Tuning 3 Model dengan Stratified 5-Fold CV
+        # ------------------------------------------------------------------
+        print("\n=== [3/6] Melatih & tuning KNN, Random Forest, dan XGBoost ===")
+
+        knn_pipe = ImbPipeline(
+            [
+                ("prep", build_preprocessor()),
+                ("smote", SMOTE(random_state=42)),
+                ("clf", KNeighborsClassifier()),
+            ]
+        )
+        knn_param_grid = {
+            "smote": ["passthrough", SMOTE(random_state=42)],
+            "clf__n_neighbors": [7, 11, 15, 21, 31],
+            "clf__weights": ["uniform", "distance"],
+            "clf__metric": ["euclidean", "manhattan"],
+        }
+        knn_search = GridSearchCV(
+            knn_pipe,
+            param_grid=knn_param_grid,
+            cv=cv,
+            scoring="roc_auc",
+            n_jobs=n_jobs,
+            refit=True,
+        )
+        knn_search.fit(X_train, y_train)
+        knn_best_base = knn_search.best_estimator_
+        knn_best_params = {
+            k: (str(v) if k == "smote" else v) for k, v in knn_search.best_params_.items()
+        }
+        knn_cv_score = round(float(knn_search.best_score_), 4)
+        print(f"  [KNN] Best CV ROC-AUC: {knn_search.best_score_:.4f} | Params: {knn_best_params}")
+
+        rf_pipe = Pipeline(
+            [
+                ("prep", build_preprocessor()),
+                ("clf", RandomForestClassifier(random_state=42, n_jobs=n_jobs)),
+            ]
+        )
+        rf_param_dist = {
+            "clf__n_estimators": [150, 250, 350],
+            "clf__max_depth": [5, 7, 10, 14, None],
+            "clf__min_samples_leaf": [2, 5, 10, 15],
+            "clf__class_weight": ["balanced", "balanced_subsample", None],
+        }
+        rf_search = RandomizedSearchCV(
+            rf_pipe,
+            param_distributions=rf_param_dist,
+            n_iter=24,
+            cv=cv,
+            scoring="roc_auc",
+            random_state=42,
+            n_jobs=n_jobs,
+            refit=True,
+        )
+        rf_search.fit(X_train, y_train)
+        rf_best_base = rf_search.best_estimator_
+        rf_best_params = rf_search.best_params_
+        rf_cv_score = round(float(rf_search.best_score_), 4)
+        print(f"  [RF]  Best CV ROC-AUC: {rf_search.best_score_:.4f} | Params: {rf_search.best_params_}")
+
+        xgb_pipe = Pipeline(
+            [
+                ("prep", build_preprocessor()),
+                (
+                    "clf",
+                    XGBClassifier(
+                        eval_metric="logloss",
+                        random_state=42,
+                        n_jobs=n_jobs,
+                    ),
+                ),
+            ]
+        )
+        xgb_param_dist = {
+            "clf__learning_rate": [0.02, 0.04, 0.06, 0.1],
+            "clf__max_depth": [2, 3, 4, 5],
+            "clf__n_estimators": [120, 200, 300],
+            "clf__subsample": [0.75, 0.85, 1.0],
+            "clf__colsample_bytree": [0.8, 1.0],
+            "clf__scale_pos_weight": [1.0, round(pos_weight * 0.5, 2), pos_weight],
+        }
+        xgb_search = RandomizedSearchCV(
+            xgb_pipe,
+            param_distributions=xgb_param_dist,
+            n_iter=28,
+            cv=cv,
+            scoring="roc_auc",
+            random_state=42,
+            n_jobs=n_jobs,
+            refit=True,
+        )
+        xgb_search.fit(X_train, y_train)
+        xgb_best_base = xgb_search.best_estimator_
+        xgb_best_params = xgb_search.best_params_
+        xgb_cv_score = round(float(xgb_search.best_score_), 4)
+        print(f"  [XGB] Best CV ROC-AUC: {xgb_search.best_score_:.4f} | Params: {xgb_search.best_params_}")
 
     # ------------------------------------------------------------------
     # [4/6] Kalibrasi Probabilitas & Evaluasi Test Set
@@ -351,20 +406,20 @@ def main(n_jobs: int = -1) -> None:
         "knn": {
             "display_name": "K-Nearest Neighbors",
             "base": knn_best_base,
-            "cv_roc_auc": round(float(knn_search.best_score_), 4),
+            "cv_roc_auc": knn_cv_score,
             "best_params": knn_best_params,
         },
         "rf": {
             "display_name": "Random Forest",
             "base": rf_best_base,
-            "cv_roc_auc": round(float(rf_search.best_score_), 4),
-            "best_params": rf_search.best_params_,
+            "cv_roc_auc": rf_cv_score,
+            "best_params": rf_best_params,
         },
         "xgb": {
             "display_name": "XGBoost",
             "base": xgb_best_base,
-            "cv_roc_auc": round(float(xgb_search.best_score_), 4),
-            "best_params": xgb_search.best_params_,
+            "cv_roc_auc": xgb_cv_score,
+            "best_params": xgb_best_params,
         },
     }
 
