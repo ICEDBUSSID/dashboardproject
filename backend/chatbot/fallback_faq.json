@@ -1,0 +1,30 @@
+{
+  "notice": "Mode terbatas aktif (LLM_API_KEY belum dikonfigurasi). Saya tetap bisa membantu menjelaskan field formulir, menampilkan metrik model, menjalankan prediksi/simulasi what-if dari data konteks, menjawab FAQ stroke & metodologi, serta mengarahkan navigasi halaman.",
+  "faqs": [
+    {
+      "id": "fast",
+      "keywords": ["fast", "tanda peringatan", "gejala awal", "ciri stroke", "gejala stroke"],
+      "answer": "**Tanda Peringatan Stroke (Metode FAST):**\n- **F (Face drooping):** Salah satu sisi wajah tampak turun atau mencong saat tersenyum.\n- **A (Arm weakness):** Salah satu lengan terasa lemah atau mati rasa saat diangkat.\n- **S (Speech difficulty):** Bicara menjadi pelo, cadel, atau sulit memahami ucapan orang lain.\n- **T (Time to call emergency):** Segera hubungi **112 / 119** atau ke IGD terdekat karena setiap menit sangat berharga.\n\n*Catatan: Informasi ini bersifat edukasi umum, bukan diagnosis medis.*"
+    },
+    {
+      "id": "pencegahan",
+      "keywords": ["cegah", "pencegahan", "gaya hidup", "hidup sehat", "menurunkan risiko"],
+      "answer": "**Langkah Pencegahan Stroke Secara Umum:**\n- Kontrol tekanan darah secara rutin agar tetap di bawah 140/90 mmHg.\n- Jaga kadar gula darah (target puasa/rata-rata sehat) dan pola makan seimbang rendah garam serta gula.\n- Berhenti merokok dan hindari paparan asap rokok.\n- Lakukan aktivitas fisik teratur (mis. jalan cepat ±150 menit per minggu) serta pertahankan BMI ideal (18,5–24,9 kg/m²).\n- Konsultasikan kondisi jantung atau riwayat hipertensi dengan dokter secara berkala."
+    },
+    {
+      "id": "accuracy_imbalance",
+      "keywords": ["accuracy", "akurasi", "imbalance", "tidak seimbang", "smote", "roc", "auc", "pr-auc"],
+      "answer": "**Mengapa Accuracy Bukan Metrik Utama pada Data Imbalanced?**\n- Di dataset ini hanya **~4,9% pasien (249 dari 5.109)** yang mengalami stroke.\n- Jika model menebak semua pasien \"Tidak Stroke\", accuracy-nya sudah **~95,1%**, padahal gagal mendeteksi satu pun kasus stroke (Recall = 0%).\n- Oleh karena itu StrokeSight memprioritaskan **ROC-AUC** (kemampuan membedakan risiko tinggi vs rendah di berbagai threshold), **PR-AUC**, **Recall**, dan **F1-score**, serta menangani ketimpangan kelas hanya di data latih menggunakan **SMOTE** dan **class_weight / scale_pos_weight**."
+    },
+    {
+      "id": "models",
+      "keywords": ["knn", "random forest", "xgboost", "cara kerja", "perbedaan model"],
+      "answer": "**Tiga Model di StrokeSight:**\n- **K-Nearest Neighbors (KNN):** Membandingkan kemiripan profil pasien dengan tetangga terdekat di ruang fitur terstandarisasi (`StandardScaler`).\n- **Random Forest:** Gabungan ratusan pohon keputusan (*bagging*) yang tahan terhadap outlier dan menangkap interaksi non-linear.\n- **XGBoost:** Pohon keputusan bertahap (*gradient boosting*) yang memperbaiki kesalahan prediksi sebelumnya dengan parameter `scale_pos_weight` untuk data imbalanced.\n- Ketiganya dikalibrasi dengan `CalibratedClassifierCV` agar persentase risiko (0–100%) lebih realistis."
+    },
+    {
+      "id": "shap",
+      "keywords": ["shap", "feature importance", "faktor berpengaruh", "mengapa risiko"],
+      "answer": "**Apa itu SHAP (SHapley Additive exPlanations)?**\n- SHAP adalah metode interpretabilitas berbasis teori permainan untuk mengukur seberapa besar kontribusi tiap fitur (mis. usia, kadar glukosa, hipertensi) dalam menaikkan atau menurunkan skor risiko pada **satu pasien spesifik**.\n- Di halaman **Prediksi Risiko**, bagian *Faktor yang paling berpengaruh* dihitung langsung dari nilai SHAP model XGBoost."
+    }
+  ]
+}

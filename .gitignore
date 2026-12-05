@@ -1,0 +1,19 @@
+# Virtual environment & Python cache
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Rahasia / environment variables
+.env
+
+# Frontend dependencies & build output
+frontend/node_modules/
+frontend/dist/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
